@@ -145,32 +145,32 @@ export const BOX_TIERS: BoxTierDef[] = [
   {
     id: 'box_small',
     name: '浅滩海泥团',
-    cost: 300,
+    cost: 350,
     clue: '便宜试水 · 偶尔藏着漏网真金',
-    weights: { trash: 46, normal: 24, rare: 22, jackpot: 8 }
+    weights: { trash: 54, normal: 24, rare: 17, jackpot: 5 }
   },
   {
     id: 'box_mid',
     name: '沉船铁锈箱',
-    cost: 1200,
+    cost: 1400,
     clue: '金属反应强 · 净水芯高发区',
-    weights: { trash: 38, normal: 18, rare: 28, jackpot: 16 }
+    weights: { trash: 48, normal: 20, rare: 22, jackpot: 10 }
   },
   {
     id: 'box_big',
     name: '深海巨无霸盲盒',
-    cost: 4200,
+    cost: 4800,
     clue: '一刀穷一刀富 · 大概率暴富或血崩',
-    weights: { trash: 34, normal: 10, rare: 24, jackpot: 32 }
+    weights: { trash: 46, normal: 12, rare: 22, jackpot: 20 }
   }
 ];
 
 export const BOAT_STAGES: BoatStage[] = [
   { name: '破红塑料澡盆', minCash: 0, slogan: '受尽白眼，全靠双手划水' },
   { name: '加固拼装木筏', minCash: 4500, slogan: '终于不用脚堵漏水眼了' },
-  { name: '双发铁皮快艇', minCash: 16000, slogan: '引擎一响，隔壁老王看傻' },
-  { name: '三层豪华游艇', minCash: 50000, slogan: '实现净水自由，走上人生巅峰' },
-  { name: '海上黄金皇宫', minCash: 120000, slogan: '三十年河东河西，全海首富！' }
+  { name: '双发铁皮快艇', minCash: 18000, slogan: '引擎一响，隔壁老王看傻' },
+  { name: '三层豪华游艇', minCash: 58000, slogan: '实现净水自由，走上人生巅峰' },
+  { name: '海上黄金皇宫', minCash: 135000, slogan: '三十年河东河西，全海首富！' }
 ];
 
 export const HINT_META: Record<WindowHint, { label: string; color: string; dealerLine: string; multRange: [number, number] }> = {
@@ -195,10 +195,10 @@ export const HINT_META: Record<WindowHint, { label: string; color: string; deale
 };
 
 export function getEndTitle(finalCash: number, discoveredIds: number): { title: string; comment: string } {
-  if (finalCash >= 120000) return { title: '海王至尊 · 过滤器之神', comment: '击败 99% 打捞客，红澡盆被你供进了博物馆！' };
-  if (finalCash >= 50000) return { title: '游艇逆袭王', comment: '击败 91% 玩家，成功告别塑料澡盆喝上纯净水！' };
-  if (finalCash >= 16000) return { title: '深海老油条', comment: '击败 74% 玩家，奸商见了你都要绕道走！' };
+  if (finalCash >= 135000) return { title: '海王至尊 · 过滤器之神', comment: '击败 99% 打捞客，红澡盆被你供进了博物馆！' };
+  if (finalCash >= 58000) return { title: '游艇逆袭王', comment: '击败 91% 玩家，成功告别塑料澡盆喝上纯净水！' };
+  if (finalCash >= 18000) return { title: '深海老油条', comment: '击败 74% 玩家，奸商见了你都要绕道走！' };
   if (finalCash >= 4500) return { title: '木筏小老板', comment: '小赚一笔，离海水过滤器就差亿点点运气。' };
-  if (finalCash >= 300) return { title: '人类高质量描边船长', comment: `开了 ${discoveredIds} 种盲盒，勉强保住心爱的红澡盆。` };
+  if (finalCash >= 350) return { title: '人类高质量描边船长', comment: `开了 ${discoveredIds} 种盲盒，勉强保住心爱的红澡盆。` };
   return { title: '红澡盆终身荣誉船长', comment: '裤衩都赔给黑市贩子了，建议立刻再来一局翻身！' };
 }
