@@ -1,9 +1,10 @@
 import {
   BOAT_STAGES,
-  BOX_TIERS,
   GAME_CONFIG,
   HINT_META,
   ITEMS,
+  fmtMoney,
+  getBoxTiersForDay,
   getRentForDay
 } from './config.ts';
 import type { BoatStage, BoxTierDef, ItemDef, ItemTier, WindowHint } from './config.ts';
@@ -19,6 +20,7 @@ export interface RoundOutcome {
   trueValue: number;
   verdictTitle: string;
   verdictSub: string;
+  isPositiveMood: boolean;
 }
 
 export interface GameState {
@@ -31,6 +33,7 @@ export interface GameState {
   peakCash: number;
   lossStreak: number;
   rageFreeNext: boolean;
+  showCodex: boolean;
   currentBox: BoxTierDef | null;
   currentCostPaid: number;
   currentItem: ItemDef | null;
@@ -43,6 +46,7 @@ export interface GameState {
   scrubProgress: number;
   outcome: RoundOutcome | null;
   discovered: Set<string>;
+  recentItemIds: string[];
 }
 
 export function createInitialState(): GameState {
@@ -56,6 +60,7 @@ export function createInitialState(): GameState {
     peakCash: GAME_CONFIG.startCash,
     lossStreak: 0,
     rageFreeNext: false,
+    showCodex: false,
     currentBox: null,
     currentCostPaid: 0,
     currentItem: null,
@@ -67,7 +72,8 @@ export function createInitialState(): GameState {
     offerDelta: 0,
     scrubProgress: 0,
     outcome: null,
-    discovered: new Set<string>()
+    discovered: new Set<string>(),
+    recentItemIds: []
   };
 }
 
@@ -83,35 +89,35 @@ function randRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
-function pickItemForBox(box: BoxTierDef, day: number, boxInDay: number, rageMode: boolean): ItemDef {
-  // Day 1 Box 1 hook: dramatic gold-window pool so player feels instant tension
+function pickItemForBox(box: BoxTierDef, day: number, boxInDay: number, rageMode: boolean, recentIds: string[]): ItemDef {
   if (day === 1 && boxInDay === 1 && !rageMode) {
-    const r1Pool = ITEMS.filter(i => i.id === 'gold_watch' || i.id === 'fake_tub' || i.id === 'pure_core');
-    return r1Pool[Math.floor(Math.random() * r1Pool.length)];
+    const r1 = ITEMS.filter(i => i.id === 'gold_watch' || i.id === 'fake_tub' || i.id === 'vase_ming');
+    return r1[Math.floor(Math.random() * r1.length)];
   }
+  let pool: ItemDef[];
   if (rageMode) {
-    const luckyPool = ITEMS.filter(i => i.tier === 'jackpot' || i.tier === 'rare');
-    return luckyPool[Math.floor(Math.random() * luckyPool.length)];
-  }
-
-  const w = box.weights;
-  const total = w.trash + w.normal + w.rare + w.jackpot;
-  let roll = Math.random() * total;
-  let chosenTier: ItemTier = 'trash';
-  for (const tier of ['trash', 'normal', 'rare', 'jackpot'] as ItemTier[]) {
-    if (roll < w[tier]) {
-      chosenTier = tier;
-      break;
+    pool = ITEMS.filter(i => i.tier === 'jackpot' || i.tier === 'rare');
+  } else {
+    const w = box.weights;
+    const total = w.trash + w.normal + w.rare + w.jackpot;
+    let roll = Math.random() * total;
+    let chosenTier: ItemTier = 'trash';
+    for (const tier of ['trash', 'normal', 'rare', 'jackpot'] as ItemTier[]) {
+      if (roll < w[tier]) { chosenTier = tier; break; }
+      roll -= w[tier];
     }
-    roll -= w[tier];
+    pool = ITEMS.filter(i => i.tier === chosenTier);
   }
-  const pool = ITEMS.filter(i => i.tier === chosenTier);
-  return pool[Math.floor(Math.random() * pool.length)];
+  // Avoid back-to-back identical items
+  const fresh = pool.filter(i => !recentIds.includes(i.id));
+  const finalPool = fresh.length > 0 ? fresh : pool;
+  return finalPool[Math.floor(Math.random() * finalPool.length)];
 }
 
 export function selectBox(state: GameState, boxId: string): boolean {
   if (state.phase !== 'PICK') return false;
-  const box = BOX_TIERS.find(b => b.id === boxId);
+  const tiers = getBoxTiersForDay(state.day);
+  const box = tiers.find(b => b.id === boxId);
   if (!box) return false;
 
   const actualCost = state.rageFreeNext ? 0 : box.cost;
@@ -123,12 +129,12 @@ export function selectBox(state: GameState, boxId: string): boolean {
   state.currentBox = box;
   state.currentCostPaid = actualCost;
 
-  const item = pickItemForBox(box, state.day, state.boxInDay, wasRage);
+  const item = pickItemForBox(box, state.day, state.boxInDay, wasRage, state.recentItemIds);
   state.currentItem = item;
+  state.recentItemIds = [...state.recentItemIds.slice(-2), item.id];
   state.itemRotationDeg = [0, 90, 180, 270][Math.floor(Math.random() * 4)];
 
-  const tierScale = box.id === 'box_big' ? 1.4 : box.id === 'box_mid' ? 1.12 : 1.0;
-  state.trueValue = Math.max(30, Math.round((item.baseValue * tierScale * randRange(0.88, 1.22)) / 10) * 10);
+  state.trueValue = Math.max(30, Math.round((item.baseValue * box.valueScale * randRange(0.9, 1.2)) / 10) * 10);
   state.seenHint = item.windowHint;
   state.offer1 = 0;
   state.dealerOffer = 0;
@@ -139,11 +145,34 @@ export function selectBox(state: GameState, boxId: string): boolean {
   return true;
 }
 
-function calcOffer(cost: number, hint: WindowHint, stage: 1 | 2): number {
-  const meta = HINT_META[hint];
-  const anchor = Math.max(cost, 500);
-  const [lo, hi] = stage === 1 ? meta.mult1 : meta.mult2;
-  return Math.max(40, Math.round((anchor * randRange(lo, hi)) / 10) * 10);
+// Shrewd dealer pricing:
+// - Genuine items: dealer bids 38%-52% (W1) / 68%-84% (W2) of true value -> smashing ALL-IN always has real upside!
+// - Disguised trash: if player exposes ONLY gold/tech without flaw, dealer gets fooled and bids 1.8x-3.8x cost -> selling traps the dealer!
+function calcShrewdOffer(state: GameState, hint: WindowHint, stage: 1 | 2): number {
+  const item = state.currentItem!;
+  const box = state.currentBox!;
+  const isGenuine = item.tier !== 'trash';
+
+  if (hint === 'flaw') {
+    const cap = Math.max(40, Math.round((box.cost * randRange(stage === 1 ? 0.14 : 0.08, stage === 1 ? 0.24 : 0.16)) / 10) * 10);
+    return isGenuine ? Math.min(cap, Math.round(state.trueValue * 0.25)) : cap;
+  }
+
+  if (isGenuine) {
+    if (hint === 'rust') {
+      // Dealer mistakes rusty outer cage (e.g. SSR Filter!) for junk -> lowballs hard!
+      return Math.max(80, Math.round((box.cost * randRange(stage === 1 ? 0.35 : 0.28, stage === 1 ? 0.58 : 0.52)) / 10) * 10);
+    }
+    const [lo, hi] = stage === 1 ? [0.36, 0.52] : [0.68, 0.84];
+    const offer = Math.round((state.trueValue * randRange(lo, hi)) / 10) * 10;
+    return Math.max(120, Math.min(offer, Math.round(state.trueValue * 0.88)));
+  } else {
+    // Disguised fake fooled the dealer!
+    const meta = HINT_META[hint];
+    const anchor = Math.max(box.cost, 450);
+    const [lo, hi] = stage === 1 ? meta.fakeMult1 : meta.fakeMult2;
+    return Math.max(60, Math.round((anchor * randRange(lo, hi)) / 10) * 10);
+  }
 }
 
 export function updateScrubProgress(state: GameState, ratio: number, observedHint?: WindowHint): 'OPENED_1' | 'OPENED_2' | null {
@@ -152,7 +181,7 @@ export function updateScrubProgress(state: GameState, ratio: number, observedHin
 
   if (state.phase === 'SCRUB_1' && state.scrubProgress >= GAME_CONFIG.window1Ratio && state.currentBox) {
     state.seenHint = observedHint || state.seenHint;
-    state.offer1 = calcOffer(state.currentBox.cost, state.seenHint, 1);
+    state.offer1 = calcShrewdOffer(state, state.seenHint, 1);
     state.dealerOffer = state.offer1;
     state.offerDelta = 0;
     state.phase = 'OFFER_1';
@@ -161,15 +190,12 @@ export function updateScrubProgress(state: GameState, ratio: number, observedHin
 
   if (state.phase === 'SCRUB_2' && state.scrubProgress >= GAME_CONFIG.window2Ratio && state.currentBox) {
     state.seenHint = observedHint || state.seenHint;
-    const raw2 = calcOffer(state.currentBox.cost, state.seenHint, 2);
-    // Ensure clear dramatic escalation or sharp crash relative to Offer 1!
-    if (state.seenHint === 'gold' || state.seenHint === 'tech') {
-      state.dealerOffer = Math.max(raw2, Math.round((state.offer1 * 1.45) / 10) * 10);
-    } else if (state.seenHint === 'flaw') {
-      state.dealerOffer = Math.min(raw2, Math.max(40, Math.round((state.offer1 * 0.25) / 10) * 10));
-    } else {
-      state.dealerOffer = raw2;
+    let raw2 = calcShrewdOffer(state, state.seenHint, 2);
+    if ((state.seenHint === 'gold' || state.seenHint === 'tech') && raw2 <= state.offer1) {
+      const cap = state.currentItem!.tier !== 'trash' ? Math.round(state.trueValue * 0.86) : Math.round(state.offer1 * 1.45);
+      raw2 = Math.max(state.offer1 + 50, cap);
     }
+    state.dealerOffer = raw2;
     state.offerDelta = state.dealerOffer - state.offer1;
     state.phase = 'OFFER_2';
     return 'OPENED_2';
@@ -205,21 +231,30 @@ export function resolveOffer(state: GameState, sellNow: boolean): RoundOutcome |
 
   let verdictTitle = '';
   let verdictSub = '';
+  let isPositiveMood = netProfit >= 0;
+
   if (sellNow) {
     if (state.dealerOffer >= state.trueValue) {
-      verdictTitle = isStage1 ? '一窗逃顶！完美坑哭奸商！' : '二窗高位套现！奸商当场崩溃！';
-      verdictSub = `里面其实是【${state.currentItem.name}】（真值 ¥${state.trueValue}），你多宰了 ¥${state.dealerOffer - state.trueValue}！`;
+      verdictTitle = '神级逃顶！反杀坑哭奸商！';
+      verdictSub = `里面只是【${state.currentItem.name}】（真值 ${fmtMoney(state.trueValue)}），你多宰了 ${fmtMoney(state.dealerOffer - state.trueValue)}！`;
+      isPositiveMood = true;
     } else {
-      verdictTitle = '拍断大腿！卖早血亏！！';
-      verdictSub = `里面竟是【${state.currentItem.name}】（真值 ¥${state.trueValue}），少赚 ¥${state.trueValue - state.dealerOffer}！`;
+      verdictTitle = '拍断大腿！卖早了！';
+      verdictSub = `里面竟是【${state.currentItem.name}】（真值 ${fmtMoney(state.trueValue)}），少赚 ${fmtMoney(state.trueValue - state.dealerOffer)}！`;
+      isPositiveMood = netProfit > 0;
     }
   } else {
-    if (state.trueValue >= state.dealerOffer && netProfit > 0) {
-      verdictTitle = state.trueValue >= 15000 ? '一锤逆天！全海震惊！' : '顶住诱惑赌赢了！';
+    if (netProfit > 0) {
+      verdictTitle = state.trueValue >= 15000 ? '一锤暴富！直接吃满全场！' : '赌赢了！真货全归你！';
       verdictSub = state.currentItem.tagline;
+      isPositiveMood = true;
     } else {
-      verdictTitle = '贪心切垮！底裤赔穿！';
-      verdictSub = `刚才贩子最高出过 ¥${Math.max(state.offer1, state.dealerOffer)} 你不卖，砸开只值 ¥${state.trueValue}！`;
+      const peakOffer = Math.max(state.offer1, state.dealerOffer);
+      verdictTitle = '一锤切垮！血本无归！';
+      verdictSub = peakOffer > state.currentCostPaid
+        ? `刚才贩子出过 ${fmtMoney(peakOffer)} 你没卖，砸开只值 ${fmtMoney(state.trueValue)}！`
+        : `${state.currentItem.tagline}`;
+      isPositiveMood = false;
     }
   }
 
@@ -231,9 +266,9 @@ export function resolveOffer(state: GameState, sellNow: boolean): RoundOutcome |
     dealerOffer: state.dealerOffer,
     trueValue: state.trueValue,
     verdictTitle,
-    verdictSub
+    verdictSub,
+    isPositiveMood
   };
-
   state.outcome = outcome;
   state.phase = 'REVEAL';
   return outcome;
@@ -241,9 +276,8 @@ export function resolveOffer(state: GameState, sellNow: boolean): RoundOutcome |
 
 export function advanceAfterReveal(state: GameState): void {
   if (state.phase !== 'REVEAL') return;
-  const minBox = BOX_TIERS[0].cost;
+  const minBox = getBoxTiersForDay(state.day)[0].cost;
   const cannotAffordMore = state.cash < minBox && !state.rageFreeNext;
-
   if (state.boxInDay >= GAME_CONFIG.boxesPerDay || cannotAffordMore) {
     state.phase = 'DAY_SETTLE';
   } else {
@@ -259,10 +293,9 @@ export function settleDayRent(state: GameState): 'SURVIVED' | 'EVICTED' {
   if (state.phase !== 'DAY_SETTLE') return 'EVICTED';
   if (state.cash >= state.rentDue) {
     state.cash -= state.rentDue;
-    // Prevent dead-end after paying rent: keep minimum starter allowance
-    if (state.cash < GAME_CONFIG.dailyAllowanceFloor) {
-      state.cash = GAME_CONFIG.dailyAllowanceFloor;
-    }
+    const nextMinBox = getBoxTiersForDay(state.day + 1)[0].cost;
+    const floor = Math.max(GAME_CONFIG.dailyAllowanceFloor, nextMinBox);
+    if (state.cash < floor) state.cash = floor;
     state.daysSurvived = state.day;
     state.day += 1;
     state.boxInDay = 1;
@@ -272,8 +305,7 @@ export function settleDayRent(state: GameState): 'SURVIVED' | 'EVICTED' {
     state.outcome = null;
     state.phase = 'PICK';
     return 'SURVIVED';
-  } else {
-    state.phase = 'SUMMARY';
-    return 'EVICTED';
   }
+  state.phase = 'SUMMARY';
+  return 'EVICTED';
 }
