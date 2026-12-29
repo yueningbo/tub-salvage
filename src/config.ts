@@ -119,16 +119,16 @@ export function getBoxTiersForDay(day: number): BoxTierDef[] {
   }
   if (day <= 4) {
     return [
-      { id: 'tier_0', visualKind: 0, name: '外海暗礁泥团', cost: 1200, valueScale: 1.25, clue: '稳健过渡 · 保本刷手气', weights: { trash: 46, normal: 20, rare: 24, jackpot: 10 } },
-      { id: 'tier_1', visualKind: 1, name: '货轮加密铁箱', cost: 4200, valueScale: 1.75, clue: '高倍硬货区 · 轻松冲游艇', weights: { trash: 42, normal: 12, rare: 26, jackpot: 20 } },
-      { id: 'tier_2', visualKind: 2, name: '深渊巨型宝库', cost: 11000, valueScale: 2.6, clue: '一锤翻盘 · 天价神物出没', weights: { trash: 40, normal: 6, rare: 22, jackpot: 32 } }
+      { id: 'tier_0', visualKind: 0, name: '外海暗礁泥团', cost: 1200, valueScale: 1.15, clue: '稳健过渡 · 保本刷手气', weights: { trash: 48, normal: 20, rare: 22, jackpot: 10 } },
+      { id: 'tier_1', visualKind: 1, name: '货轮加密铁箱', cost: 4200, valueScale: 1.45, clue: '高倍硬货区 · 冲刺游艇', weights: { trash: 46, normal: 12, rare: 24, jackpot: 18 } },
+      { id: 'tier_2', visualKind: 2, name: '深渊巨型宝库', cost: 11000, valueScale: 1.95, clue: '一锤翻盘 · 天价神物出没', weights: { trash: 44, normal: 6, rare: 22, jackpot: 28 } }
     ];
   }
-  const scaleMult = Math.pow(1.5, day - 5);
+  const scaleMult = Math.pow(1.45, day - 5);
   return [
-    { id: 'tier_0', visualKind: 0, name: '海沟古泥球', cost: Math.round((3200 * scaleMult) / 100) * 100, valueScale: 2.0 * scaleMult, clue: '高阶保底 · 稳凑租金缺口', weights: { trash: 44, normal: 16, rare: 26, jackpot: 14 } },
-    { id: 'tier_1', visualKind: 1, name: '沉没金库铁箱', cost: Math.round((9500 * scaleMult) / 100) * 100, valueScale: 3.1 * scaleMult, clue: '神物高发 · 赌翻倍租金', weights: { trash: 40, normal: 10, rare: 25, jackpot: 25 } },
-    { id: 'tier_2', visualKind: 2, name: '传奇海王宝箱', cost: Math.round((24000 * scaleMult) / 100) * 100, valueScale: 5.0 * scaleMult, clue: '终极豪赌 · 一锤直上首富', weights: { trash: 38, normal: 4, rare: 20, jackpot: 38 } }
+    { id: 'tier_0', visualKind: 0, name: '海沟古泥球', cost: Math.round((3200 * scaleMult) / 100) * 100, valueScale: 1.6 * scaleMult, clue: '高阶保底 · 稳凑租金缺口', weights: { trash: 46, normal: 16, rare: 24, jackpot: 14 } },
+    { id: 'tier_1', visualKind: 1, name: '沉没金库铁箱', cost: Math.round((9500 * scaleMult) / 100) * 100, valueScale: 2.3 * scaleMult, clue: '神物高发 · 赌翻倍租金', weights: { trash: 44, normal: 10, rare: 24, jackpot: 22 } },
+    { id: 'tier_2', visualKind: 2, name: '传奇海王宝箱', cost: Math.round((24000 * scaleMult) / 100) * 100, valueScale: 3.3 * scaleMult, clue: '终极豪赌 · 一锤直上首富', weights: { trash: 42, normal: 4, rare: 20, jackpot: 34 } }
   ];
 }
 

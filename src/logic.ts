@@ -160,12 +160,12 @@ function calcShrewdOffer(state: GameState, hint: WindowHint, stage: 1 | 2): numb
 
   if (isGenuine) {
     if (hint === 'rust') {
-      // Dealer mistakes rusty outer cage (e.g. SSR Filter!) for junk -> lowballs hard!
-      return Math.max(80, Math.round((box.cost * randRange(stage === 1 ? 0.35 : 0.28, stage === 1 ? 0.58 : 0.52)) / 10) * 10);
+      const rustBid = Math.max(80, Math.round((box.cost * randRange(stage === 1 ? 0.32 : 0.25, stage === 1 ? 0.5 : 0.44)) / 10) * 10);
+      return Math.min(rustBid, Math.round(state.trueValue * 0.78));
     }
     const [lo, hi] = stage === 1 ? [0.36, 0.52] : [0.68, 0.84];
     const offer = Math.round((state.trueValue * randRange(lo, hi)) / 10) * 10;
-    return Math.max(120, Math.min(offer, Math.round(state.trueValue * 0.88)));
+    return Math.max(80, Math.min(offer, Math.round(state.trueValue * 0.86)));
   } else {
     // Disguised fake fooled the dealer!
     const meta = HINT_META[hint];
@@ -192,8 +192,11 @@ export function updateScrubProgress(state: GameState, ratio: number, observedHin
     state.seenHint = observedHint || state.seenHint;
     let raw2 = calcShrewdOffer(state, state.seenHint, 2);
     if ((state.seenHint === 'gold' || state.seenHint === 'tech') && raw2 <= state.offer1) {
-      const cap = state.currentItem!.tier !== 'trash' ? Math.round(state.trueValue * 0.86) : Math.round(state.offer1 * 1.45);
-      raw2 = Math.max(state.offer1 + 50, cap);
+      if (state.currentItem!.tier !== 'trash') {
+        raw2 = Math.min(Math.round(state.trueValue * 0.86), Math.max(state.offer1 + 50, Math.round(state.trueValue * 0.76)));
+      } else {
+        raw2 = Math.max(state.offer1 + 50, Math.round(state.offer1 * 1.45));
+      }
     }
     state.dealerOffer = raw2;
     state.offerDelta = state.dealerOffer - state.offer1;
