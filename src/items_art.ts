@@ -13,10 +13,13 @@ function roundRectPath(c: CanvasRenderingContext2D, x: number, y: number, w: num
 
 // Draws the TRUE item onto a 260x260 canvas centered at (130, 130).
 // Every item is designed with deliberate local visual ambiguity so partial windows can mislead!
-export function drawItemToCanvas(c: CanvasRenderingContext2D, item: ItemDef): void {
+export function drawItemToCanvas(c: CanvasRenderingContext2D, item: ItemDef, rotationDeg = 0): void {
   c.clearRect(0, 0, 260, 260);
   c.save();
   c.translate(130, 130);
+  if (rotationDeg) {
+    c.rotate((rotationDeg * Math.PI) / 180);
+  }
   c.strokeStyle = PALETTE.ink;
   c.lineWidth = 4.5;
   c.lineJoin = 'round';

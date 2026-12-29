@@ -1,11 +1,13 @@
 import { SFX } from './audio.ts';
 import { GAME_CONFIG, PALETTE, getEndTitle } from './config.ts';
 import {
-  advanceNextRound,
+  advanceAfterReveal,
   createInitialState,
   getCurrentBoat,
+  pushToSecondWindow,
   resolveOffer,
   selectBox,
+  settleDayRent,
   updateScrubProgress
 } from './logic.ts';
 import { GameRenderer } from './render.ts';
@@ -34,7 +36,15 @@ function handleTap(cx: number, cy: number): void {
         const boxId = zone.id.slice(5);
         if (selectBox(state, boxId) && state.currentItem) {
           SFX.click();
-          renderer.fx.prepareBox(boxId, state.currentItem);
+          renderer.fx.prepareBox(boxId, state.currentItem, state.itemRotationDeg);
+        }
+        return;
+      }
+
+      if (zone.id === 'act:window2') {
+        if (pushToSecondWindow(state)) {
+          SFX.click();
+          renderer.fx.triggerFeedback(6, PALETTE.gold, '加码冲第 2 窗！', PALETTE.gold);
         }
         return;
       }
@@ -44,10 +54,10 @@ function handleTap(cx: number, cy: number): void {
         if (out) {
           if (out.dealerOffer >= out.trueValue) {
             SFX.jackpot();
-            renderer.fx.triggerFeedback(8, PALETTE.green, `+¥${out.payout.toLocaleString()}`, PALETTE.green);
+            renderer.fx.triggerFeedback(8, PALETTE.green, `套现 +¥${out.payout.toLocaleString()}`, PALETTE.green);
           } else {
             SFX.fail();
-            renderer.fx.triggerFeedback(10, PALETTE.gold, `卖亏了！真值¥${out.trueValue.toLocaleString()}`, PALETTE.gold);
+            renderer.fx.triggerFeedback(10, PALETTE.gold, `卖早了！真值¥${out.trueValue.toLocaleString()}`, PALETTE.gold);
           }
         }
         return;
@@ -74,10 +84,22 @@ function handleTap(cx: number, cy: number): void {
       if (zone.id === 'act:next') {
         SFX.click();
         const willRage = state.rageFreeNext;
-        advanceNextRound(state);
+        advanceAfterReveal(state);
         if (willRage && state.phase === 'PICK') {
           SFX.rage();
           renderer.fx.triggerFeedback(10, PALETTE.red, '三十年河东河西！', PALETTE.red);
+        }
+        return;
+      }
+
+      if (zone.id === 'act:settle') {
+        const res = settleDayRent(state);
+        if (res === 'SURVIVED') {
+          SFX.jackpot();
+          renderer.fx.triggerFeedback(8, PALETTE.green, `过关！闯进第 ${state.day} 天`, PALETTE.green);
+        } else {
+          SFX.fail();
+          renderer.fx.triggerFeedback(12, PALETTE.red, '交不起租被踹回澡盆！', PALETTE.red);
         }
         return;
       }
@@ -86,16 +108,15 @@ function handleTap(cx: number, cy: number): void {
         SFX.click();
         const prevDiscovered = state.discovered;
         state = createInitialState();
-        // Persist collection across quick restarts for meta retention!
         state.discovered = prevDiscovered;
         return;
       }
 
       if (zone.id === 'act:share') {
         SFX.click();
-        const boat = getCurrentBoat(state.cash);
-        const { title } = getEndTitle(state.cash, state.discovered.size);
-        const shareTxt = `我在《澡盆打捞王》7轮打捞斩获 ¥${state.cash.toLocaleString()}，座驾升到【${boat.name}】，喜提称号「${title}」！你敢来赌一锤海水过滤器吗？`;
+        const boat = getCurrentBoat(state.peakCash);
+        const { title } = getEndTitle(state.daysSurvived, state.peakCash);
+        const shareTxt = `我在《澡盆打捞王》硬扛了 ${state.daysSurvived} 天海面收租，最高身价 ¥${state.peakCash.toLocaleString()}，开上【${boat.name}】，称号「${title}」！你能撑过第几天？`;
         navigator.clipboard?.writeText(shareTxt).catch(() => {});
         renderer.fx.triggerFeedback(4, PALETTE.teal, '战报已复制！', PALETTE.teal);
         return;
@@ -105,28 +126,40 @@ function handleTap(cx: number, cy: number): void {
 }
 
 function handleScrubMove(cx: number, cy: number): void {
-  if (state.phase !== 'SCRUB') return;
+  if (state.phase !== 'SCRUB_1' && state.phase !== 'SCRUB_2') return;
   const ratio = renderer.fx.scrubAt(cx, cy - 10);
-  if (ratio >= 0) {
-    SFX.scrub();
-    if (ratio >= GAME_CONFIG.windowRevealRatio) {
-      const observedHint = renderer.fx.inspectExposedWindow();
-      const opened = updateScrubProgress(state, ratio, observedHint);
-      if (opened) {
-        if (state.seenHint === 'gold') {
-          SFX.windowGold();
-          renderer.fx.triggerFeedback(9, PALETTE.gold, '窗口真露金光了！', PALETTE.gold);
-        } else if (state.seenHint === 'tech') {
-          SFX.windowGold();
-          renderer.fx.triggerFeedback(6, PALETTE.teal, '露出青色精密件！', PALETTE.teal);
-        } else {
-          SFX.windowRust();
-          renderer.fx.triggerFeedback(6, '#94A3B8', '这角没见金光…', '#CBD5E1');
-        }
+  if (ratio < 0) return;
+
+  SFX.scrub();
+  const target = state.phase === 'SCRUB_1' ? GAME_CONFIG.window1Ratio : GAME_CONFIG.window2Ratio;
+  if (ratio >= target) {
+    const observedHint = renderer.fx.inspectExposedWindow();
+    const evt = updateScrubProgress(state, ratio, observedHint);
+    if (evt === 'OPENED_1') {
+      if (state.seenHint === 'gold') {
+        SFX.windowGold();
+        renderer.fx.triggerFeedback(9, PALETTE.gold, '一窗露金光！！', PALETTE.gold);
+      } else if (state.seenHint === 'tech') {
+        SFX.windowGold();
+        renderer.fx.triggerFeedback(6, PALETTE.teal, '一窗露青光！', PALETTE.teal);
+      } else if (state.seenHint === 'flaw') {
+        SFX.fail();
+        renderer.fx.triggerFeedback(8, PALETTE.red, '糟了！露出破底！', PALETTE.red);
+      } else {
+        SFX.windowRust();
+        renderer.fx.triggerFeedback(6, '#94A3B8', '这角全是铁锈…', '#CBD5E1');
       }
-    } else {
-      updateScrubProgress(state, ratio);
+    } else if (evt === 'OPENED_2') {
+      if (state.offerDelta > 0) {
+        SFX.jackpot();
+        renderer.fx.triggerFeedback(11, PALETTE.gold, `贩子追价 +¥${state.offerDelta.toLocaleString()}!`, PALETTE.gold);
+      } else {
+        SFX.fail();
+        renderer.fx.triggerFeedback(12, PALETTE.red, `露馅砍价 -¥${Math.abs(state.offerDelta).toLocaleString()}!`, PALETTE.red);
+      }
     }
+  } else {
+    updateScrubProgress(state, ratio);
   }
 }
 
@@ -134,7 +167,7 @@ canvas.addEventListener('pointerdown', e => {
   isPointerDown = true;
   canvas.setPointerCapture(e.pointerId);
   const pt = toCanvasCoords(e.clientX, e.clientY);
-  if (state.phase === 'SCRUB') {
+  if (state.phase === 'SCRUB_1' || state.phase === 'SCRUB_2') {
     handleScrubMove(pt.x, pt.y);
   } else {
     handleTap(pt.x, pt.y);
@@ -142,7 +175,7 @@ canvas.addEventListener('pointerdown', e => {
 });
 
 canvas.addEventListener('pointermove', e => {
-  if (!isPointerDown || state.phase !== 'SCRUB') return;
+  if (!isPointerDown || (state.phase !== 'SCRUB_1' && state.phase !== 'SCRUB_2')) return;
   const pt = toCanvasCoords(e.clientX, e.clientY);
   handleScrubMove(pt.x, pt.y);
 });

@@ -49,10 +49,10 @@ export class MudAndEffects {
     this.itemCtx = iCtx;
   }
 
-  public prepareBox(costTierId: string, item: ItemDef): void {
+  public prepareBox(costTierId: string, item: ItemDef, rotationDeg: number): void {
     this.scrubSpots = [];
-    // 1. Render the ACTUAL true item underneath once — zero swap on reveal!
-    drawItemToCanvas(this.itemCtx, item);
+    // 1. Render the ACTUAL true item underneath with random 90-deg rotation so players can't memorize fixed coordinates!
+    drawItemToCanvas(this.itemCtx, item, rotationDeg);
 
     // 2. Cover with thick irregular sea-mud shell
     const c = this.mudCtx;
@@ -152,6 +152,7 @@ export class MudAndEffects {
     let visibleItemPixels = 0;
     let goldPixels = 0;
     let tealPixels = 0;
+    let flawPixels = 0;
 
     for (let i = 0; i < mudData.length; i += 16) {
       const mudAlpha = mudData[i + 3];
@@ -161,20 +162,26 @@ export class MudAndEffects {
         const r = itemData[i];
         const g = itemData[i + 1];
         const b = itemData[i + 2];
-        // Gold / bright gold highlight (#FFC53D or #FFF7CC)
+        // Bright gold (#FFC53D / #FFF7CC)
         if (r > 215 && g > 170 && b < 140) {
           goldPixels++;
         } else if (b > 175 && g > 175 && r < 120) {
           // Glowing teal core (#36CFC9)
           tealPixels++;
+        } else if ((r > 210 && g < 110 && b < 110) || (r < 50 && g < 55 && b < 60 && !(r < 25 && g < 30 && b < 38))) {
+          // Red broken plastic tub (#FF4D4F) or dead dark fan hole / torn speaker cone (#1E262C / #473C35)
+          flawPixels++;
         }
       }
     }
 
     if (visibleItemPixels < 8) return 'rust';
+    const flawRatio = flawPixels / visibleItemPixels;
     const goldRatio = goldPixels / visibleItemPixels;
     const tealRatio = tealPixels / visibleItemPixels;
 
+    // If red plastic / broken dark hole is exposed in the window, dealer immediately spots the flaw!
+    if (flawRatio >= 0.16) return 'flaw';
     if (goldRatio >= 0.16) return 'gold';
     if (tealRatio >= 0.16) return 'tech';
     return 'rust';
