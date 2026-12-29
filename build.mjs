@@ -10,7 +10,7 @@ let combined = '(function(){\n"use strict";\n';
 for (const file of order) {
   const full = path.join(root, 'src', file);
   const tsCode = fs.readFileSync(full, 'utf8');
-  let jsCode = stripTypeScriptTypes(tsCode, { mode: 'transform' });
+  let jsCode = stripTypeScriptTypes(tsCode);
   // Strip local ES module import/export keywords so modules share clean IIFE scope
   jsCode = jsCode
     .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
