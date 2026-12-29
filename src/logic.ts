@@ -30,6 +30,7 @@ export interface GameState {
   currentBox: BoxTierDef | null;
   currentCostPaid: number;
   currentItem: ItemDef | null;
+  seenHint: 'gold' | 'tech' | 'rust';
   trueValue: number;
   dealerOffer: number;
   scrubProgress: number;
@@ -48,6 +49,7 @@ export function createInitialState(): GameState {
     currentBox: null,
     currentCostPaid: 0,
     currentItem: null,
+    seenHint: 'rust',
     trueValue: 0,
     dealerOffer: 0,
     scrubProgress: 0,
@@ -120,14 +122,10 @@ export function selectBox(state: GameState, boxId: string): boolean {
   const item = pickItemForBox(box, state.round, wasRage);
   state.currentItem = item;
 
-  // Add +-18% natural variance & scale slightly with box tier so big boxes feel high-stakes
   const tierScale = box.id === 'box_big' ? 1.35 : box.id === 'box_mid' ? 1.1 : 1.0;
   state.trueValue = Math.max(30, Math.round((item.baseValue * tierScale * randRange(0.85, 1.22)) / 10) * 10);
-
-  // Dealer offer depends ONLY on the window hint + base box cost (creates bluff/arbitrage tension!)
-  const hint = HINT_META[item.windowHint];
-  const baseAnchor = Math.max(box.cost, 500);
-  state.dealerOffer = Math.max(60, Math.round((baseAnchor * randRange(hint.multRange[0], hint.multRange[1])) / 10) * 10);
+  state.seenHint = item.windowHint;
+  state.dealerOffer = 0;
 
   state.scrubProgress = 0;
   state.outcome = null;
@@ -135,12 +133,21 @@ export function selectBox(state: GameState, boxId: string): boolean {
   return true;
 }
 
-export function updateScrubProgress(state: GameState, ratio: number): boolean {
+export function applyObservedWindowHint(state: GameState, observedHint: 'gold' | 'tech' | 'rust'): void {
+  if (!state.currentBox) return;
+  state.seenHint = observedHint;
+  const hint = HINT_META[observedHint];
+  const baseAnchor = Math.max(state.currentBox.cost, 500);
+  state.dealerOffer = Math.max(60, Math.round((baseAnchor * randRange(hint.multRange[0], hint.multRange[1])) / 10) * 10);
+}
+
+export function updateScrubProgress(state: GameState, ratio: number, observedHint?: 'gold' | 'tech' | 'rust'): boolean {
   if (state.phase !== 'SCRUB') return false;
   state.scrubProgress = Math.min(1, Math.max(state.scrubProgress, ratio));
   if (state.scrubProgress >= GAME_CONFIG.windowRevealRatio) {
+    applyObservedWindowHint(state, observedHint || state.seenHint);
     state.phase = 'OFFER';
-    return true; // Triggered window open!
+    return true;
   }
   return false;
 }

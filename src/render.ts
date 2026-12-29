@@ -177,25 +177,49 @@ export class GameRenderer {
   private drawStageWorkbench(state: GameState, tick: number): void {
     const c = this.ctx;
     const item = state.currentItem!;
-    const hint = HINT_META[item.windowHint];
-    this.drawCard(24, 152, 357, 296, '#132B3D');
+    const hint = HINT_META[state.seenHint];
+    this.drawCard(24, 148, 357, 302, '#132B3D');
+
+    const ox = this.fx.boxCenter.x - 130;
+    const oy = this.fx.boxCenter.y - 130;
+
+    if (state.phase === 'REVEAL' && (item.tier === 'jackpot' || item.tier === 'rare')) {
+      c.fillStyle = item.tier === 'jackpot' ? 'rgba(255, 197, 61, 0.22)' : 'rgba(54, 207, 201, 0.2)';
+      c.beginPath();
+      c.arc(this.fx.boxCenter.x, this.fx.boxCenter.y, 108 + Math.sin(tick * 0.14) * 5, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // ALWAYS draw the exact same underlying true item canvas at the exact same coordinates!
+    c.drawImage(this.fx.itemCanvas, ox, oy);
 
     if (state.phase === 'SCRUB' || state.phase === 'OFFER') {
-      this.drawWindowHintSurface(item.windowHint, tick);
-      c.drawImage(this.fx.mudCanvas, this.fx.boxCenter.x - 130, this.fx.boxCenter.y - 130);
+      // Mud shell sits directly over the true item — wherever mud is erased, the real part shows through!
+      c.drawImage(this.fx.mudCanvas, ox, oy);
     } else if (state.phase === 'REVEAL') {
-      this.drawTrueItemGraphic(item, tick);
+      // Show dashed footprint of where the player opened the window so visual causality is 100% clear!
+      this.fx.drawWindowFootprint(c);
+      const tagBg = item.tier === 'jackpot' ? PALETTE.red : item.tier === 'rare' ? PALETTE.teal : '#334155';
+      this.drawCard(this.fx.boxCenter.x - 66, 156, 132, 28, tagBg, PALETTE.ink, 8);
+      c.fillStyle = PALETTE.paper;
+      c.font = '900 12px sans-serif';
+      c.textAlign = 'center';
+      c.fillText(item.tier === 'jackpot' ? '传世大奖' : item.tier === 'rare' ? '稀有硬货' : item.tier === 'normal' ? '回本物件' : '坑爹破烂', this.fx.boxCenter.x, 174);
     }
 
     c.textAlign = 'center';
     if (state.phase === 'SCRUB') {
-      const pct = Math.min(100, Math.round((state.scrubProgress / GAME_CONFIG.windowRevealRatio) * 100));
-      c.fillStyle = PALETTE.gold; c.font = '900 20px sans-serif';
-      c.fillText('按住盲盒滑动冲洗 · 擦开小窗验成色！', 202, 488);
+      const waterLeft = Math.max(0, 100 - Math.round((state.scrubProgress / GAME_CONFIG.windowRevealRatio) * 100));
+      c.fillStyle = PALETTE.gold; c.font = '900 19px sans-serif';
+      c.fillText('选个部位冲开小窗 · 水量只够看一角！', 202, 488);
       c.fillStyle = '#0A1822'; this.roundRect(52, 508, 301, 22, 11); c.fill();
-      c.fillStyle = PALETTE.teal; this.roundRect(52, 508, Math.max(18, 301 * (pct / 100)), 22, 11); c.fill();
+      if (waterLeft > 0) {
+        c.fillStyle = PALETTE.teal;
+        this.roundRect(52, 508, Math.max(18, 301 * (waterLeft / 100)), 22, 11);
+        c.fill();
+      }
       c.fillStyle = PALETTE.paper; c.font = 'bold 12px sans-serif';
-      c.fillText(`开窗进度 ${pct}%`, 202, 523);
+      c.fillText(`水枪剩余水量 ${waterLeft}%（擦哪露哪，谨慎选位置）`, 202, 523);
       c.fillStyle = PALETTE.muted; c.font = '13px sans-serif';
       c.fillText(`本盒打捞成本：¥${state.currentCostPaid}`, 202, 560);
     } else if (state.phase === 'OFFER') {
@@ -237,51 +261,6 @@ export class GameRenderer {
       c.fillText(isLast ? '查看本局逆袭战报 →' : '继续打捞下一盒 →', 202, 663);
       this.hitZones.push({ id: 'act:next', x: 24, y: 622, w: 357, h: 68 });
     }
-  }
-
-  private drawWindowHintSurface(hint: 'gold' | 'tech' | 'rust', tick: number): void {
-    const c = this.ctx;
-    c.save();
-    c.translate(this.fx.boxCenter.x, this.fx.boxCenter.y);
-    c.fillStyle = hint === 'gold' ? PALETTE.gold : hint === 'tech' ? PALETTE.teal : '#5E6B73';
-    c.strokeStyle = PALETTE.ink; c.lineWidth = 4;
-    c.beginPath(); c.arc(0, 0, 82, 0, Math.PI * 2); c.fill(); c.stroke();
-    c.fillStyle = hint === 'gold' ? '#FFF7CC' : hint === 'tech' ? '#E6FFFB' : '#3C464D';
-    const shimmer = Math.sin(tick * 0.12) * 8;
-    c.fillRect(-45 + shimmer, -40, 22, 80);
-    c.fillRect(10 + shimmer, -30, 12, 65);
-    c.restore();
-  }
-
-  private drawTrueItemGraphic(item: ItemDef, tick: number): void {
-    const c = this.ctx;
-    c.save();
-    c.translate(this.fx.boxCenter.x, this.fx.boxCenter.y + Math.sin(tick * 0.08) * 4);
-    if (item.tier === 'jackpot' || item.tier === 'rare') {
-      c.fillStyle = item.tier === 'jackpot' ? 'rgba(255, 197, 61, 0.25)' : 'rgba(54, 207, 201, 0.22)';
-      c.beginPath(); c.arc(0, 0, 104 + Math.sin(tick * 0.15) * 6, 0, Math.PI * 2); c.fill();
-    }
-    c.fillStyle = item.tier === 'jackpot' ? PALETTE.gold : item.tier === 'rare' ? PALETTE.teal : item.id === 'fake_tub' ? PALETTE.red : '#94A3B8';
-    c.strokeStyle = PALETTE.ink; c.lineWidth = 4.5;
-
-    if (item.shape === 'filter' || item.shape === 'core') {
-      this.roundRect(-48, -68, 96, 136, 18); c.fill(); c.stroke();
-      c.fillStyle = '#E6FFFB'; this.roundRect(-30, -38, 60, 56, 8); c.fill(); c.stroke();
-      c.fillStyle = PALETTE.ink; c.font = '900 16px sans-serif'; c.textAlign = 'center'; c.fillText('SSR净水', 0, -4);
-    } else if (item.shape === 'toilet') {
-      this.roundRect(-46, -62, 34, 66, 8); c.fill(); c.stroke();
-      this.roundRect(-46, 0, 96, 52, 22); c.fill(); c.stroke();
-    } else if (item.shape === 'tub') {
-      c.beginPath(); c.moveTo(-74, -22); c.lineTo(74, -22); c.lineTo(54, 46); c.lineTo(-54, 46); c.closePath(); c.fill(); c.stroke();
-      c.beginPath(); c.moveTo(-10, -20); c.lineTo(4, 10); c.lineTo(-8, 38); c.stroke();
-    } else {
-      c.beginPath(); c.arc(0, -6, 62, 0, Math.PI * 2); c.fill(); c.stroke();
-    }
-    const tagBg = item.tier === 'jackpot' ? PALETTE.red : item.tier === 'rare' ? PALETTE.teal : '#334155';
-    this.drawCard(-68, 68, 136, 30, tagBg, PALETTE.ink, 8);
-    c.fillStyle = PALETTE.paper; c.font = '900 13px sans-serif'; c.textAlign = 'center';
-    c.fillText(item.tier === 'jackpot' ? '传世大奖' : item.tier === 'rare' ? '稀有硬货' : item.tier === 'normal' ? '回本物件' : '坑爹破烂', 0, 88);
-    c.restore();
   }
 
   private drawSummaryPoster(state: GameState): void {

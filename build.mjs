@@ -3,7 +3,7 @@ import path from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 
 const root = process.cwd();
-const order = ['config.ts', 'audio.ts', 'logic.ts', 'mud_fx.ts', 'render.ts', 'main.ts'];
+const order = ['config.ts', 'audio.ts', 'logic.ts', 'items_art.ts', 'mud_fx.ts', 'render.ts', 'main.ts'];
 
 let combined = '(function(){\n"use strict";\n';
 

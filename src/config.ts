@@ -42,7 +42,7 @@ export interface BoatStage {
 export const GAME_CONFIG = {
   totalRounds: 7,
   startCash: 1000,
-  windowRevealRatio: 0.22,
+  windowRevealRatio: 0.15,
   pityLossTrigger: 2,
   canvasWidth: 405,
   canvasHeight: 720

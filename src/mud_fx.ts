@@ -1,4 +1,6 @@
 import { PALETTE } from './config.ts';
+import type { ItemDef, WindowHint } from './config.ts';
+import { drawItemToCanvas } from './items_art.ts';
 
 interface Particle {
   x: number;
@@ -21,22 +23,38 @@ interface FloatText {
 export class MudAndEffects {
   public mudCanvas: HTMLCanvasElement;
   private mudCtx: CanvasRenderingContext2D;
+  public itemCanvas: HTMLCanvasElement;
+  private itemCtx: CanvasRenderingContext2D;
+  public scrubSpots: Array<{ x: number; y: number }> = [];
+
   private particles: Particle[] = [];
   private floats: FloatText[] = [];
   public shakeTime = 0;
   public shakeMag = 0;
-  public readonly boxCenter = { x: 202, y: 300, r: 108 };
+  public readonly boxCenter = { x: 202, y: 298, r: 108 };
 
   constructor() {
     this.mudCanvas = document.createElement('canvas');
     this.mudCanvas.width = 260;
     this.mudCanvas.height = 260;
     const mCtx = this.mudCanvas.getContext('2d');
-    if (!mCtx) throw new Error('Offscreen 2D unavailable');
+    if (!mCtx) throw new Error('Offscreen mud 2D unavailable');
     this.mudCtx = mCtx;
+
+    this.itemCanvas = document.createElement('canvas');
+    this.itemCanvas.width = 260;
+    this.itemCanvas.height = 260;
+    const iCtx = this.itemCanvas.getContext('2d');
+    if (!iCtx) throw new Error('Offscreen item 2D unavailable');
+    this.itemCtx = iCtx;
   }
 
-  public resetMudShell(costTierId: string): void {
+  public prepareBox(costTierId: string, item: ItemDef): void {
+    this.scrubSpots = [];
+    // 1. Render the ACTUAL true item underneath once — zero swap on reveal!
+    drawItemToCanvas(this.itemCtx, item);
+
+    // 2. Cover with thick irregular sea-mud shell
     const c = this.mudCtx;
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, 260, 260);
@@ -50,10 +68,10 @@ export class MudAndEffects {
     c.strokeStyle = PALETTE.ink;
     c.lineWidth = 5;
     c.beginPath();
-    const lobes = 11;
+    const lobes = 12;
     for (let i = 0; i <= lobes; i++) {
       const ang = (i / lobes) * Math.PI * 2;
-      const rad = 98 + Math.sin(i * 2.7) * 11 + Math.cos(i * 4.1) * 7;
+      const rad = 104 + Math.sin(i * 2.7) * 10 + Math.cos(i * 4.1) * 7;
       const px = Math.cos(ang) * rad;
       const py = Math.sin(ang) * rad;
       if (i === 0) c.moveTo(px, py);
@@ -67,16 +85,16 @@ export class MudAndEffects {
     for (let i = 0; i < 6; i++) {
       const a = i * 1.05;
       c.beginPath();
-      c.arc(Math.cos(a) * 52, Math.sin(a) * 48, 13 + (i % 3) * 4, 0, Math.PI * 2);
+      c.arc(Math.cos(a) * 54, Math.sin(a) * 50, 12 + (i % 3) * 4, 0, Math.PI * 2);
       c.fill();
     }
     c.strokeStyle = '#6B9E78';
     c.lineWidth = 4;
     c.beginPath();
-    c.moveTo(-45, -20);
-    c.quadraticCurveTo(-15, -55, 25, -25);
-    c.moveTo(-30, 35);
-    c.quadraticCurveTo(10, 65, 50, 20);
+    c.moveTo(-48, -22);
+    c.quadraticCurveTo(-15, -58, 28, -26);
+    c.moveTo(-32, 36);
+    c.quadraticCurveTo(12, 66, 52, 22);
     c.stroke();
     c.restore();
   }
@@ -84,28 +102,39 @@ export class MudAndEffects {
   public scrubAt(canvasX: number, canvasY: number): number {
     const localX = canvasX - (this.boxCenter.x - 130);
     const localY = canvasY - (this.boxCenter.y - 130);
-    if (localX < 0 || localX > 260 || localY < 0 || localY > 260) return -1;
+    if (localX < 18 || localX > 242 || localY < 18 || localY > 242) return -1;
 
     this.mudCtx.save();
     this.mudCtx.globalCompositeOperation = 'destination-out';
     this.mudCtx.beginPath();
-    this.mudCtx.arc(localX, localY, 26, 0, Math.PI * 2);
+    this.mudCtx.arc(localX, localY, 19, 0, Math.PI * 2);
     this.mudCtx.fill();
     this.mudCtx.restore();
 
-    for (let i = 0; i < 4; i++) {
+    if (
+      this.scrubSpots.length === 0 ||
+      Math.hypot(
+        localX - this.scrubSpots[this.scrubSpots.length - 1].x,
+        localY - this.scrubSpots[this.scrubSpots.length - 1].y
+      ) > 10
+    ) {
+      this.scrubSpots.push({ x: localX, y: localY });
+    }
+
+    for (let i = 0; i < 3; i++) {
       this.particles.push({
         x: canvasX,
         y: canvasY,
-        vx: (Math.random() - 0.5) * 6,
-        vy: (Math.random() - 0.7) * 6,
-        r: 3 + Math.random() * 4,
+        vx: (Math.random() - 0.5) * 5.5,
+        vy: (Math.random() - 0.7) * 5.5,
+        r: 2.8 + Math.random() * 3.5,
         color: i % 2 === 0 ? PALETTE.teal : '#6B8E78',
         life: 1
       });
     }
 
-    const img = this.mudCtx.getImageData(35, 35, 190, 190).data;
+    // Measure cleared window ratio inside item zone (40..220)
+    const img = this.mudCtx.getImageData(40, 40, 180, 180).data;
     let total = 0;
     let cleared = 0;
     for (let i = 3; i < img.length; i += 32) {
@@ -113,6 +142,65 @@ export class MudAndEffects {
       if (img[i] < 40) cleared++;
     }
     return total > 0 ? cleared / total : 0;
+  }
+
+  // Inspects the ACTUAL pixels of the true item visible through the player's scrubbed window!
+  public inspectExposedWindow(): WindowHint {
+    const mudData = this.mudCtx.getImageData(30, 30, 200, 200).data;
+    const itemData = this.itemCtx.getImageData(30, 30, 200, 200).data;
+
+    let visibleItemPixels = 0;
+    let goldPixels = 0;
+    let tealPixels = 0;
+
+    for (let i = 0; i < mudData.length; i += 16) {
+      const mudAlpha = mudData[i + 3];
+      const itemAlpha = itemData[i + 3];
+      if (mudAlpha < 50 && itemAlpha > 120) {
+        visibleItemPixels++;
+        const r = itemData[i];
+        const g = itemData[i + 1];
+        const b = itemData[i + 2];
+        // Gold / bright gold highlight (#FFC53D or #FFF7CC)
+        if (r > 215 && g > 170 && b < 140) {
+          goldPixels++;
+        } else if (b > 175 && g > 175 && r < 120) {
+          // Glowing teal core (#36CFC9)
+          tealPixels++;
+        }
+      }
+    }
+
+    if (visibleItemPixels < 8) return 'rust';
+    const goldRatio = goldPixels / visibleItemPixels;
+    const tealRatio = tealPixels / visibleItemPixels;
+
+    if (goldRatio >= 0.16) return 'gold';
+    if (tealRatio >= 0.16) return 'tech';
+    return 'rust';
+  }
+
+  public drawWindowFootprint(c: CanvasRenderingContext2D): void {
+    if (this.scrubSpots.length === 0) return;
+    const ox = this.boxCenter.x - 130;
+    const oy = this.boxCenter.y - 130;
+    c.save();
+    c.strokeStyle = 'rgba(255, 253, 247, 0.55)';
+    c.lineWidth = 2;
+    c.setLineDash([4, 4]);
+    let minX = 260, minY = 260, maxX = 0, maxY = 0;
+    for (const pt of this.scrubSpots) {
+      if (pt.x - 18 < minX) minX = pt.x - 18;
+      if (pt.y - 18 < minY) minY = pt.y - 18;
+      if (pt.x + 18 > maxX) maxX = pt.x + 18;
+      if (pt.y + 18 > maxY) maxY = pt.y + 18;
+    }
+    c.strokeRect(ox + minX, oy + minY, maxX - minX, maxY - minY);
+    c.font = 'bold 11px sans-serif';
+    c.fillStyle = 'rgba(255, 253, 247, 0.78)';
+    c.textAlign = 'center';
+    c.fillText('↑ 刚才开窗处', ox + (minX + maxX) / 2, oy + maxY + 14);
+    c.restore();
   }
 
   public triggerFeedback(shakeMag: number, burstColor: string, floatMsg?: string, floatColor?: string): void {
@@ -134,7 +222,7 @@ export class MudAndEffects {
     if (floatMsg) {
       this.floats.push({
         x: this.boxCenter.x,
-        y: this.boxCenter.y - 70,
+        y: this.boxCenter.y - 72,
         text: floatMsg,
         color: floatColor || PALETTE.gold,
         life: 1

@@ -32,9 +32,9 @@ function handleTap(cx: number, cy: number): void {
     if (cx >= zone.x && cx <= zone.x + zone.w && cy >= zone.y && cy <= zone.y + zone.h) {
       if (zone.id.startsWith('pick:')) {
         const boxId = zone.id.slice(5);
-        if (selectBox(state, boxId)) {
+        if (selectBox(state, boxId) && state.currentItem) {
           SFX.click();
-          renderer.fx.resetMudShell(boxId);
+          renderer.fx.prepareBox(boxId, state.currentItem);
         }
         return;
       }
@@ -106,22 +106,26 @@ function handleTap(cx: number, cy: number): void {
 
 function handleScrubMove(cx: number, cy: number): void {
   if (state.phase !== 'SCRUB') return;
-  // Slight upward offset on touch so thumb doesn't block the window view
   const ratio = renderer.fx.scrubAt(cx, cy - 10);
   if (ratio >= 0) {
     SFX.scrub();
-    const opened = updateScrubProgress(state, ratio);
-    if (opened && state.currentItem) {
-      if (state.currentItem.windowHint === 'gold') {
-        SFX.windowGold();
-        renderer.fx.triggerFeedback(9, PALETTE.gold, '开窗露金光！！', PALETTE.gold);
-      } else if (state.currentItem.windowHint === 'tech') {
-        SFX.windowGold();
-        renderer.fx.triggerFeedback(6, PALETTE.teal, '露出精密零件！', PALETTE.teal);
-      } else {
-        SFX.windowRust();
-        renderer.fx.triggerFeedback(6, '#94A3B8', '黑乎乎全是铁锈…', '#CBD5E1');
+    if (ratio >= GAME_CONFIG.windowRevealRatio) {
+      const observedHint = renderer.fx.inspectExposedWindow();
+      const opened = updateScrubProgress(state, ratio, observedHint);
+      if (opened) {
+        if (state.seenHint === 'gold') {
+          SFX.windowGold();
+          renderer.fx.triggerFeedback(9, PALETTE.gold, '窗口真露金光了！', PALETTE.gold);
+        } else if (state.seenHint === 'tech') {
+          SFX.windowGold();
+          renderer.fx.triggerFeedback(6, PALETTE.teal, '露出青色精密件！', PALETTE.teal);
+        } else {
+          SFX.windowRust();
+          renderer.fx.triggerFeedback(6, '#94A3B8', '这角没见金光…', '#CBD5E1');
+        }
       }
+    } else {
+      updateScrubProgress(state, ratio);
     }
   }
 }
